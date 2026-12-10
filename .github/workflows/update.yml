@@ -1,0 +1,68 @@
+name: Update gold price
+
+# 香港時間每日約 10:00 更新（GitHub Actions cron 用 UTC，02:00 UTC = 10:00 HKT）
+on:
+  schedule:
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+# Pages 部署不可並行；同時保留排隊中的跑次，避免互相覆蓋。
+concurrency:
+  group: gold-price-pages
+  cancel-in-progress: false
+
+jobs:
+  update-and-deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Scrape Lukfook gold price
+        run: python3 scrape.py
+
+      - name: Build static index.html
+        run: python3 build.py
+
+      - name: Commit data changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ -z "$(git status --porcelain data/gold_price.json index.html)" ]; then
+            echo "沒有新資料，無需 commit。"
+            exit 0
+          fi
+          git add data/gold_price.json index.html
+          git commit -m "data: 六福金價更新 $(date -u +'%Y-%m-%d %H:%M UTC')"
+          git pull --rebase origin main
+          git push origin HEAD:main
+
+      - name: Prepare Pages artifact
+        run: |
+          mkdir -p _site
+          cp index.html _site/index.html
+          mkdir -p _site/data
+          cp data/gold_price.json _site/data/gold_price.json
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
