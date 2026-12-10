@@ -10,16 +10,18 @@ on:
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
 
-# 避免兩次抓取同時 push 互相覆蓋。
+# Pages 部署不可並行；同時保留排隊中的跑次，避免互相覆蓋。
 concurrency:
-  group: gold-price-data
+  group: gold-price-pages
   cancel-in-progress: false
 
 jobs:
-  update:
+  build:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -44,3 +46,31 @@ jobs:
           git commit -m "data: 六福金價更新 $(date -u +'%Y-%m-%d %H:%M UTC')"
           git pull --rebase origin main
           git push origin HEAD:main
+
+      - name: Prepare Pages artifact
+        run: |
+          mkdir -p _site
+          cp index.html _site/index.html
+          mkdir -p _site/data
+          cp data/gold_price.json _site/data/gold_price.json
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  # 獨立 job 部署，避免 upload 完成後立刻查 artifact metadata 的競態。
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
