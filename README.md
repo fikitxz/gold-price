@@ -70,7 +70,8 @@ python3 build.py --data data/gold_price.json --out index.html --recent 30
 
 `.github/workflows/update.yml`：
 
-- **排程**：每日 `0 2 * * *`（UTC）＝ **香港時間每日約 10:00**。
+- **排程**：每日兩次 — `0 2 * * *` 與 `0 8 * * *`（UTC）＝ **香港時間每日 10:00 及 16:00**。
+  六福下午 4 點左右可能調整金價，因此加開一次；以 `record_date` 去重，價格沒變動就不會新增紀錄、也不會產生 commit。
 - **手動**：在 Actions 頁面按 *Run workflow*，或：
 
   ```bash
