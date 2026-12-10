@@ -49,7 +49,7 @@ BASE_DIR = Path(__file__).resolve().parent
 DATA_FILE = BASE_DIR / "data" / "gold_price.json"
 
 # 六福 API 的 group 索引
-GROUP_GOLD_KEI = 0        # 9999/999金（剋）GoldS / GoldB / GoldT
+GROUP_GOLD_KEI = 0        # 9999/999金（克）GoldS / GoldB / GoldT
 GROUP_GOLD_TAEL = 1       # 9999/999金（両）GoldTS / GoldTB / GoldTT
 GROUP_INVESTMENT_TAEL = 3 # 投資金（両）InvestmentTS / TB / TT
 GROUP_GOLD_PIECE_TAEL = 7 # 9999金粒（両）GoldPieceTS / TB / TT
@@ -136,7 +136,7 @@ def parse_payload(payload: dict) -> dict:
         "record_date": record_date,
         "fetched_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
         "gold_kei": pick_price(
-            group, GROUP_GOLD_KEI, ("GoldS", "GoldB", "GoldT"), "9999/999金（剋）"
+            group, GROUP_GOLD_KEI, ("GoldS", "GoldB", "GoldT"), "9999/999金（克）"
         ),
         "gold_tael": pick_price(
             group, GROUP_GOLD_TAEL, ("GoldTS", "GoldTB", "GoldTT"), "9999/999金（両）"
@@ -215,7 +215,7 @@ def main() -> int:
         entry = parse_payload(payload)
         log(
             "六福更新時間 {record_date}｜9999/999金（両）賣出 {tael_sell}、"
-            "（剋）賣出 {kei_sell}".format(
+            "（克）賣出 {kei_sell}".format(
                 record_date=entry["record_date"],
                 tael_sell=entry["gold_tael"]["sell"],
                 kei_sell=entry["gold_kei"]["sell"],

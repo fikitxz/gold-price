@@ -55,7 +55,7 @@ def price_rows(latest: dict) -> str:
     gold_kei = latest.get("gold_kei") or {}
     cards = [
         ("9999/999金（両）", "以両計價", gold_tael, "card--tael"),
-        ("9999/999金（剋）", "以剋計價", gold_kei, "card--kei"),
+        ("9999/999金（克）", "以克計價", gold_kei, "card--kei"),
     ]
     optional = [
         ("投資金（両）", "Investment", latest.get("investment_tael") or {}),
@@ -190,9 +190,9 @@ def history_table(records: list[dict], recent: int) -> str:
               <th scope="col">両 賣出</th>
               <th scope="col">両 買入</th>
               <th scope="col">両 換貨</th>
-              <th scope="col">剋 賣出</th>
-              <th scope="col">剋 買入</th>
-              <th scope="col">剋 換貨</th>
+              <th scope="col">克 賣出</th>
+              <th scope="col">克 買入</th>
+              <th scope="col">克 換貨</th>
             </tr>
           </thead>
           <tbody>{"".join(body)}
@@ -212,7 +212,7 @@ def render_html(records: list[dict], recent: int) -> str:
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>六福金價｜每日自動更新</title>
-<meta name="description" content="六福珠寶 9999/999 金價每日自動收集：両與剋的賣出、買入、換貨價，含最近歷史走勢。">
+<meta name="description" content="六福珠寶 9999/999 金價每日自動收集：両與克的賣出、買入、換貨價，含最近歷史走勢。">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%F0%9F%AA%99%3C/text%3E%3C/svg%3E">
 <style>
   :root {{
@@ -301,7 +301,7 @@ def render_html(records: list[dict], recent: int) -> str:
   <header class="hero">
     <span class="kicker">每日自動更新・免責聲明見頁尾</span>
     <h1><span class="gold">六福</span>金價</h1>
-    <p>9999 / 999 黃金買賣價（両及剋），資料取自六福珠寶官網。</p>
+    <p>9999 / 999 黃金買賣價（両及克），資料取自六福珠寶官網。</p>
     <div class="updated">
       <span>六福更新時間：<strong>{html.escape(updated)}</strong></span>
       <span>本頁抓取時間（香港）：<strong>{html.escape(fetched)}</strong></span>

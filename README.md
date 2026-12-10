@@ -15,7 +15,7 @@ API 回傳 `{"status":1,"data":{"record_date":"YYYY-MM-DD H:MM:SS","rmb_buyprice
 
 | API `group` 索引 | 內容 | JSON 欄位 | 價格鍵 |
 | --- | --- | --- | --- |
-| `group[0]` | 9999/999金（剋） | `gold_kei` | `GoldS` 賣出、`GoldB` 買入、`GoldT` 換貨 |
+| `group[0]` | 9999/999金（克） | `gold_kei` | `GoldS` 賣出、`GoldB` 買入、`GoldT` 換貨 |
 | `group[1]` | 9999/999金（両） | `gold_tael` | `GoldTS` / `GoldTB` / `GoldTT` |
 | `group[3]`（可選） | 投資金（両） | `investment_tael` | `InvestmentTS` / `TB` / `TT` |
 | `group[7]`（可選） | 9999金粒（両） | `gold_piece_tael` | `GoldPieceTS` / `TB` / `TT` |
@@ -89,7 +89,7 @@ gh api --method POST repos/<owner>/<repo>/pages -f build_type=workflow
 
 ## 網頁內容
 
-- 9999/999金（両）與（剋）的賣出／買入／換貨價
+- 9999/999金（両）與（克）的賣出／買入／換貨價
 - 六福更新時間、本頁抓取時間、累積紀錄數
 - 投資金（両）、9999金粒（両）（有資料時顯示）
 - 両賣出價 inline SVG 走勢圖
