@@ -1,10 +1,10 @@
 # 六福金價每日收集 + 靜態網頁
 
-每日自動抓取六福珠寶官方金價，存成 JSON，再產生一個純靜態、手機可讀的繁體中文金價頁面，透過 GitHub Pages 發佈。整個流程零第三方 Python 依賴、零 token、零伺服器。
+每日自動抓取六福珠寶官方金價，存成 JSON，再產生一個純靜態、手機可讀的繁體中文金價頁面。整個流程零第三方 Python 依賴、零 token、零伺服器。
 
-- **網站**：<https://fikitxz.github.io/gold-price/>
-- **原始資料**：<https://fikitxz.github.io/gold-price/data/gold_price.json>
-- **Repo**：<https://github.com/fikitxz/gold-price>
+Repo 已設為 **private**；GitHub Free 不支援私人 repo 的 Pages，因此原本的 GitHub Pages 網站已取消（<https://fikitxz.github.io/gold-price/> 已下線）。`index.html` 仍會每日產生並 commit，可 clone 後在本機開啟。
+
+- **Repo**：<https://github.com/fikitxz/gold-price>（private）
 - **資料來源**：六福珠寶 [官方金價頁](https://www.lukfook.com/tc/page/goldprice) 背後使用的 JSON API
   <https://www.lukfook.com/api/goldprice/page>（HTTP header `lang: tc`）
 
@@ -44,7 +44,7 @@ scrape.py                       抓 API、去重、寫 data/gold_price.json（�
 build.py                        讀 data/gold_price.json，產生 index.html（inline CSS/SVG，無外部 JS）
 index.html                      產生出來的靜態頁（已 commit，方便直接開）
 data/gold_price.json            歷史金價資料
-.github/workflows/update.yml    GitHub Actions：定時抓取 → commit → 部署 Pages
+.github/workflows/update.yml    GitHub Actions：定時抓取 → commit（不部署 Pages）
 ```
 
 ## 本地執行
@@ -79,16 +79,14 @@ python3 build.py --data data/gold_price.json --out index.html --recent 30
   gh run list --repo fikitxz/gold-price --workflow update.yml
   ```
 
-- 每次執行：`python3 scrape.py` → `python3 build.py` → 有變更才 `git commit` + `git push` → 上傳 artifact → `actions/deploy-pages` 部署。
-- 權限：`contents: write`、`pages: write`、`id-token: write`；`concurrency` 設為 `gold-price-pages`，避免多個部署互相覆蓋。
+- 每次執行：`python3 scrape.py` → `python3 build.py` → 有變更才 `git commit` + `git push`。
+- 權限：只需 `contents: write`；`concurrency` 設為 `gold-price-data`，避免兩次抓取同時 push 互相覆蓋。
+- 由於 repo 已改為 private 且 GitHub Pages 已取消，workflow 不再包含 Pages 部署步驟。
 
-GitHub Pages 已設定為 **從 GitHub Actions 部署**（Settings → Pages → Build and deployment → Source: GitHub Actions）。若要在別的 repo 重現，建立 repo 後執行：
+> 如果日後升級 GitHub Pro / Team / Enterprise，想重新啟用 Pages，可以把 `pages: write`、`id-token: write` 權限及 `actions/configure-pages`、`actions/upload-pages-artifact`、`actions/deploy-pages` 步驟加回 `update.yml`，並執行
+> `gh api --method POST repos/fikitxz/gold-price/pages -f build_type=workflow`。
 
-```bash
-gh api --method POST repos/<owner>/<repo>/pages -f build_type=workflow
-```
-
-## 網頁內容
+## 產生的靜態頁內容（本機開啟）
 
 - 9999/999金（両）與（克）的賣出／買入價
 - 六福更新時間、本頁抓取時間、累積紀錄數
