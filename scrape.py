@@ -12,8 +12,8 @@
       {
         "record_date": "YYYY-MM-DD HH:MM:SS",   # 六福更新時間（去重鍵）
         "fetched_at": "YYYY-MM-DDTHH:MM:SS+00:00", # 本程式抓取時間（UTC）
-        "gold_kei":   {"sell": ..., "buy": ..., "trade": ...},
-        "gold_tael":  {"sell": ..., "buy": ..., "trade": ...},
+        "gold_kei":   {"sell": ..., "buy": ...},
+        "gold_tael":  {"sell": ..., "buy": ...},
         "investment_tael": {...},   # 可選
         "gold_piece_tael": {...}    # 可選
       }, ...
@@ -49,8 +49,8 @@ BASE_DIR = Path(__file__).resolve().parent
 DATA_FILE = BASE_DIR / "data" / "gold_price.json"
 
 # 六福 API 的 group 索引
-GROUP_GOLD_KEI = 0        # 9999/999金（克）GoldS / GoldB / GoldT
-GROUP_GOLD_TAEL = 1       # 9999/999金（両）GoldTS / GoldTB / GoldTT
+GROUP_GOLD_KEI = 0        # 9999/999金（克）GoldS 賣出 / GoldB 買入
+GROUP_GOLD_TAEL = 1       # 9999/999金（両）GoldTS 賣出 / GoldTB 買入
 GROUP_INVESTMENT_TAEL = 3 # 投資金（両）InvestmentTS / TB / TT
 GROUP_GOLD_PIECE_TAEL = 7 # 9999金粒（両）GoldPieceTS / TB / TT
 
@@ -104,13 +104,13 @@ def normalize_record_date(value: object) -> str:
     return parsed.strftime("%Y-%m-%d %H:%M:%S")
 
 
-def pick_price(group: list, index: int, keys: tuple[str, str, str], label: str) -> dict:
-    """從 group[index] 取出賣出／買入／換貨三個價格。"""
+def pick_price(group: list, index: int, keys: tuple[str, ...], label: str) -> dict:
+    """從 group[index] 取出賣出／買入價格。"""
     if index >= len(group) or not isinstance(group[index], dict):
         raise ScrapeError(f"API 回傳缺少 {label}（group[{index}]）")
     row = group[index]
     result: dict[str, float] = {}
-    for target, key in zip(("sell", "buy", "trade"), keys):
+    for target, key in zip(("sell", "buy"), keys):
         value = row.get(key)
         if not isinstance(value, (int, float)) or isinstance(value, bool):
             raise ScrapeError(f"{label} 的 {key} 不是數字：{value!r}")
@@ -136,16 +136,16 @@ def parse_payload(payload: dict) -> dict:
         "record_date": record_date,
         "fetched_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
         "gold_kei": pick_price(
-            group, GROUP_GOLD_KEI, ("GoldS", "GoldB", "GoldT"), "9999/999金（克）"
+            group, GROUP_GOLD_KEI, ("GoldS", "GoldB"), "9999/999金（克）"
         ),
         "gold_tael": pick_price(
-            group, GROUP_GOLD_TAEL, ("GoldTS", "GoldTB", "GoldTT"), "9999/999金（両）"
+            group, GROUP_GOLD_TAEL, ("GoldTS", "GoldTB"), "9999/999金（両）"
         ),
     }
     # 以下兩組是「可選」資料，缺少時不應讓整次抓取失敗。
     for field, index, keys, label in (
-        ("investment_tael", GROUP_INVESTMENT_TAEL, ("InvestmentTS", "InvestmentTB", "InvestmentTT"), "投資金（両）"),
-        ("gold_piece_tael", GROUP_GOLD_PIECE_TAEL, ("GoldPieceTS", "GoldPieceTB", "GoldPieceTT"), "9999金粒（両）"),
+        ("investment_tael", GROUP_INVESTMENT_TAEL, ("InvestmentTS", "InvestmentTB"), "投資金（両）"),
+        ("gold_piece_tael", GROUP_GOLD_PIECE_TAEL, ("GoldPieceTS", "GoldPieceTB"), "9999金粒（両）"),
     ):
         try:
             entry[field] = pick_price(group, index, keys, label)
@@ -165,6 +165,18 @@ def load_existing(path: Path) -> list[dict]:
     if not isinstance(records, list):
         raise ScrapeError(f"既有資料 {path} 不是 array")
     return [record for record in records if isinstance(record, dict) and record.get("record_date")]
+
+
+PRICE_FIELDS = ("gold_kei", "gold_tael", "investment_tael", "gold_piece_tael")
+
+
+def drop_trade_prices(records: list[dict]) -> None:
+    """移除舊資料中的換貨價（用戶已取消顯示及收集換貨）。"""
+    for record in records:
+        for field in PRICE_FIELDS:
+            row = record.get(field)
+            if isinstance(row, dict):
+                row.pop("trade", None)
 
 
 def merge_record(records: list[dict], entry: dict) -> str:
@@ -223,6 +235,7 @@ def main() -> int:
         )
 
         records = load_existing(DATA_FILE)
+        drop_trade_prices(records)
         state = merge_record(records, entry)
         changed = write_json_atomic(DATA_FILE, records)
         total = len(records)

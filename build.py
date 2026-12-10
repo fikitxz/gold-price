@@ -73,7 +73,6 @@ def price_rows(latest: dict) -> str:
         <dl class="prices">
           <div class="price price--sell"><dt>賣出</dt><dd><span class="cur">HK$</span>{fmt_price(row.get("sell"))}</dd></div>
           <div class="price"><dt>買入</dt><dd><span class="cur">HK$</span>{fmt_price(row.get("buy"))}</dd></div>
-          <div class="price"><dt>換貨</dt><dd><span class="cur">HK$</span>{fmt_price(row.get("trade"))}</dd></div>
         </dl>
       </article>"""
         )
@@ -88,7 +87,6 @@ def price_rows(latest: dict) -> str:
         <h3>{html.escape(title)} <small>{html.escape(subtitle)}</small></h3>
         <p><span>賣出</span>HK$ {fmt_price(row.get("sell"))}</p>
         <p><span>買入</span>HK$ {fmt_price(row.get("buy"))}</p>
-        <p><span>換貨</span>HK$ {fmt_price(row.get("trade"))}</p>
       </article>"""
         )
     if optional_cards:
@@ -174,10 +172,8 @@ def history_table(records: list[dict], recent: int) -> str:
           <th scope="row">{html.escape(fmt_date(record["record_date"]))}</th>
           <td>{fmt_price(tael.get("sell"))}</td>
           <td>{fmt_price(tael.get("buy"))}</td>
-          <td>{fmt_price(tael.get("trade"))}</td>
           <td>{fmt_price(kei.get("sell"))}</td>
           <td>{fmt_price(kei.get("buy"))}</td>
-          <td>{fmt_price(kei.get("trade"))}</td>
         </tr>"""
         )
     return f"""
@@ -189,10 +185,8 @@ def history_table(records: list[dict], recent: int) -> str:
               <th scope="col">更新時間</th>
               <th scope="col">両 賣出</th>
               <th scope="col">両 買入</th>
-              <th scope="col">両 換貨</th>
               <th scope="col">克 賣出</th>
               <th scope="col">克 買入</th>
-              <th scope="col">克 換貨</th>
             </tr>
           </thead>
           <tbody>{"".join(body)}
@@ -212,7 +206,7 @@ def render_html(records: list[dict], recent: int) -> str:
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>六福金價｜每日自動更新</title>
-<meta name="description" content="六福珠寶 9999/999 金價每日自動收集：両與克的賣出、買入、換貨價，含最近歷史走勢。">
+<meta name="description" content="六福珠寶 9999/999 金價每日自動收集：両與克的賣出、買入價，含最近歷史走勢。">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%F0%9F%AA%99%3C/text%3E%3C/svg%3E">
 <style>
   :root {{
@@ -251,7 +245,7 @@ def render_html(records: list[dict], recent: int) -> str:
   .card__head {{ display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 14px; }}
   .card__head h2 {{ margin: 0; font-size: 19px; }}
   .card__head span {{ color: var(--muted); font-size: 12.5px; white-space: nowrap; }}
-  .prices {{ display: grid; grid-template-columns: 1.25fr 1fr 1fr; gap: 10px; margin: 0; }}
+  .prices {{ display: grid; grid-template-columns: 1.3fr 1fr; gap: 10px; margin: 0; }}
   .price {{ background: #fcfaf5; border: 1px solid #f0e9db; border-radius: 12px; padding: 10px 12px; min-width: 0; }}
   .price--sell {{ background: #fdf5e0; border-color: #efdfb5; }}
   .price dt {{ color: var(--muted); font-size: 12.5px; margin-bottom: 2px; }}
@@ -274,7 +268,7 @@ def render_html(records: list[dict], recent: int) -> str:
   .chart .axis-label {{ fill: #8a8171; font-size: 11px; font-family: inherit; }}
   .chart figcaption {{ color: var(--muted); font-size: 12.5px; text-align: center; margin-top: 6px; }}
   .table-wrap {{ overflow-x: auto; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }}
-  table {{ width: 100%; border-collapse: collapse; font-size: 14px; min-width: 660px; font-variant-numeric: tabular-nums; }}
+  table {{ width: 100%; border-collapse: collapse; font-size: 14px; min-width: 520px; font-variant-numeric: tabular-nums; }}
   caption {{ text-align: left; color: var(--muted); font-size: 13px; padding: 14px 16px 0; }}
   thead th {{ text-align: right; color: var(--muted); font-weight: 600; font-size: 12.5px; white-space: nowrap; padding: 12px 14px; border-bottom: 1px solid var(--line); }}
   thead th:first-child, tbody th {{ text-align: left; }}
@@ -287,7 +281,7 @@ def render_html(records: list[dict], recent: int) -> str:
   footer a {{ color: var(--gold-deep); }}
   @media (max-width: 520px) {{
     .wrap {{ width: calc(100% - 24px); padding-top: 24px; }}
-    .prices {{ grid-template-columns: 1fr 1fr 1fr; gap: 8px; }}
+    .prices {{ grid-template-columns: 1fr 1fr; gap: 8px; }}
     .price {{ padding: 9px 8px; }}
     .price dd {{ font-size: 16px; }}
     .cur {{ display: block; margin: 0; }}

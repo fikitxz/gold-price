@@ -15,10 +15,10 @@ API 回傳 `{"status":1,"data":{"record_date":"YYYY-MM-DD H:MM:SS","rmb_buyprice
 
 | API `group` 索引 | 內容 | JSON 欄位 | 價格鍵 |
 | --- | --- | --- | --- |
-| `group[0]` | 9999/999金（克） | `gold_kei` | `GoldS` 賣出、`GoldB` 買入、`GoldT` 換貨 |
-| `group[1]` | 9999/999金（両） | `gold_tael` | `GoldTS` / `GoldTB` / `GoldTT` |
-| `group[3]`（可選） | 投資金（両） | `investment_tael` | `InvestmentTS` / `TB` / `TT` |
-| `group[7]`（可選） | 9999金粒（両） | `gold_piece_tael` | `GoldPieceTS` / `TB` / `TT` |
+| `group[0]` | 9999/999金（克） | `gold_kei` | `GoldS` 賣出、`GoldB` 買入 |
+| `group[1]` | 9999/999金（両） | `gold_tael` | `GoldTS` 賣出、`GoldTB` 買入 |
+| `group[3]`（可選） | 投資金（両） | `investment_tael` | `InvestmentTS` 賣出、`InvestmentTB` 買入 |
+| `group[7]`（可選） | 9999金粒（両） | `gold_piece_tael` | `GoldPieceTS` 賣出、`GoldPieceTB` 買入 |
 
 `record_date` 是六福自己的更新時間，作為去重鍵：同一 `record_date` 只保留一筆，陣列依 `record_date` 由舊到新排序。每筆另存 `fetched_at`（本程式首次抓到此價格的 UTC 時間）。
 
@@ -29,10 +29,10 @@ API 回傳 `{"status":1,"data":{"record_date":"YYYY-MM-DD H:MM:SS","rmb_buyprice
   {
     "record_date": "2026-12-10 09:46:35",
     "fetched_at": "2026-12-10T03:03:48+00:00",
-    "gold_kei": { "sell": 1163.8, "buy": 925, "trade": 965 },
-    "gold_tael": { "sell": 43560, "buy": 34622, "trade": 36119 },
-    "investment_tael": { "sell": 41385, "buy": 34611, "trade": 35011 },
-    "gold_piece_tael": { "sell": 38440, "buy": 34659, "trade": 34959 }
+    "gold_kei": { "sell": 1163.8, "buy": 925 },
+    "gold_tael": { "sell": 43560, "buy": 34622 },
+    "investment_tael": { "sell": 41385, "buy": 34611 },
+    "gold_piece_tael": { "sell": 38440, "buy": 34659 }
   }
 ]
 ```
@@ -90,7 +90,7 @@ gh api --method POST repos/<owner>/<repo>/pages -f build_type=workflow
 
 ## 網頁內容
 
-- 9999/999金（両）與（克）的賣出／買入／換貨價
+- 9999/999金（両）與（克）的賣出／買入價
 - 六福更新時間、本頁抓取時間、累積紀錄數
 - 投資金（両）、9999金粒（両）（有資料時顯示）
 - 両賣出價 inline SVG 走勢圖
