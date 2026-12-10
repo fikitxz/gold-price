@@ -1,11 +1,11 @@
 name: Update gold price
 
-# 香港時間每日 10:00 及 16:00 各抓一次（GitHub Actions cron 用 UTC；02:00 / 08:00 UTC = 10:00 / 16:00 HKT）
-# 六福下午 4 點左右可能改價；以 record_date 去重，沒變動不會新增紀錄或 commit。
+# 香港時間每小時抓一次（GitHub Actions cron 用 UTC，每小時第 0 分鐘）。
+# GitHub 的 schedule 是 best-effort，可能延遲數十分鐘甚至漏跑；每小時一次可增加捕捉機會。
+# 以 record_date 去重，價格沒變動不會新增紀錄或 commit，所以多跑不會產生多餘紀錄。
 on:
   schedule:
-    - cron: "0 2 * * *"
-    - cron: "0 8 * * *"
+    - cron: "0 * * * *"
   workflow_dispatch:
 
 permissions:

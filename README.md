@@ -70,8 +70,9 @@ python3 build.py --data data/gold_price.json --out index.html --recent 30
 
 `.github/workflows/update.yml`：
 
-- **排程**：每日兩次 — `0 2 * * *` 與 `0 8 * * *`（UTC）＝ **香港時間每日 10:00 及 16:00**。
-  六福下午 4 點左右可能調整金價，因此加開一次；以 `record_date` 去重，價格沒變動就不會新增紀錄、也不會產生 commit。
+- **排程**：每小時一次 — `0 * * * *`（UTC，即香港時間每小時整點）。
+  原本是每日兩次（`0 2 * * *`、`0 8 * * *` ＝ 10:00 / 16:00 HKT），但 2026-12-10 建立 repo 當日沒有按預期觸發，見下方疑難排解。
+  GitHub Actions 的 `schedule` 屬 best-effort，可能延遲 15–60 分鐘甚至漏跑，改為每小時一次可增加捕捉機會；以 `record_date` 去重，價格沒變動就不會新增紀錄、也不會產生 commit，因此多跑不會產生多餘紀錄。
 - **手動**：在 Actions 頁面按 *Run workflow*，或：
 
   ```bash
@@ -81,6 +82,17 @@ python3 build.py --data data/gold_price.json --out index.html --recent 30
 
 - 每次執行：`python3 scrape.py` → `python3 build.py` → 有變更才 `git commit` + `git push` → 上傳 artifact → `actions/deploy-pages` 部署。
 - 權限：`contents: write`、`pages: write`、`id-token: write`；`concurrency` 設為 `gold-price-pages`，避免多個部署互相覆蓋。
+
+### 定時觸發疑難排解（2026-12-10）
+
+- repo 於 **2026-12-10 03:04 UTC（11:04 HKT）** 建立；當日 `0 2 * * *`（10:00 HKT）在 repo 建立前已經過去，因此不可能有該次排程跑次。
+- 第二個 cron `0 8 * * *`（16:00 HKT）在 workflow 已位於預設分支 `main` 數小時後仍未觸發：`gh run list --event schedule` 的 `total_count` 為 0，8 次跑次全部是 `workflow_dispatch`。
+- 已排除設定問題：Actions `enabled: true`、`allowed_actions: all`、workflow `state: active`、預設分支為 `main`、非 fork／非 archive／非 disabled、沒有 ruleset／branch protection，而且當日 GitHub 狀態頁沒有 Actions 事故。
+- 結論：屬 **GitHub 側 scheduler 對新建 repo 的延遲／未即時註冊**，不是 YAML、權限或分支寫錯。GitHub 官方亦說明 `schedule` 只在預設分支生效、且是 best-effort（高負載時可延遲或漏跑）。對策是把 cron 改為每小時一次增加觸發機會，並保留 `workflow_dispatch` 作即時補抓：
+
+  ```bash
+  gh workflow run update.yml --repo fikitxz/gold-price
+  ```
 
 GitHub Pages 已設定為 **從 GitHub Actions 部署**（Settings → Pages → Build and deployment → Source: GitHub Actions）。若要在別的 repo 重現，建立 repo 後執行：
 
