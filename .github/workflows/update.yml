@@ -2,8 +2,8 @@ name: Update gold price
 
 # 香港時間每小時抓一次（GitHub Actions cron 用 UTC，每小時第 0 分鐘）。
 # GitHub 的 schedule 是 best-effort，可能延遲數十分鐘甚至漏跑；每小時一次可增加捕捉機會。
-# 價格有變動才新增紀錄：價錢（両／克／投資金／金粒）同上一筆一樣就唔會 append，
-# 只更新 last_seen。所以多跑不會產生多餘紀錄或 commit。
+# 每日第一筆一定記錄；同一日內再抓，價錢（両／克／投資金／金粒）同最新一筆
+# 完全一樣就唔會 append，只更新 last_seen。所以多跑不會產生多餘紀錄或 commit。
 on:
   schedule:
     - cron: "0 * * * *"

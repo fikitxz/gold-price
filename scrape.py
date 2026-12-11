@@ -7,10 +7,11 @@
     https://www.lukfook.com/api/goldprice/page
     HTTP header: lang: tc
 
-輸出格式（array，依 record_date 由舊到新排序，每筆代表一次價格變動）：
+輸出格式（array，依 record_date 由舊到新排序；每筆代表一日的第一筆，
+或同一日內價格有變動時的追加紀錄）：
     [
       {
-        "record_date": "YYYY-MM-DD HH:MM:SS",   # 六福更新時間＝價格變動時間
+        "record_date": "YYYY-MM-DD HH:MM:SS",   # 六福 API 的更新時間，亦係每日去重鍵
         "last_seen": "YYYY-MM-DD HH:MM:SS",     # 最後一次確認仍然係呢個價的時間
         "fetched_at": "YYYY-MM-DDTHH:MM:SS+00:00", # 本程式首次抓到呢個價的時間（UTC）
         "gold_kei":   {"sell": ..., "buy": ...},
@@ -20,9 +21,12 @@
       }, ...
     ]
 
-去重規則：只有當價格（両／克／投資金／金粒任一賣出或買入）與最新一筆不同，
-才 append 新紀錄；價格完全一樣就不新增，只把最新一筆的 last_seen 更新為
-今次 record_date。同一個 record_date 重複抓取亦不會重複新增。
+去重規則（以「日」為單位）：
+  1. 每日第一次抓取一定 append 一筆，就算價錢同昨日完全一樣都照記。
+  2. 最新一筆係同一日（record_date 的 YYYY-MM-DD 相同）：
+     - 両／克／投資金／金粒任一賣出或買入價有變 → append 一筆。
+     - 價格完全一樣 → 唔 append，只把最新一筆的 last_seen 更新為今次 record_date。
+  3. 同一個 record_date 重複抓取亦不會重複新增（只會就地更新該筆）。
 
 失敗時以非零 exit code 結束，並在 stderr 印出清楚錯誤。
 """
@@ -224,15 +228,21 @@ def last_seen(record: dict) -> str:
     return record["record_date"]
 
 
+def record_day(record: dict) -> str:
+    """由 record_date 取 YYYY-MM-DD，作為「每日一筆」的去重鍵。"""
+    return record["record_date"][:10]
+
+
 def merge_record(records: list[dict], entry: dict) -> str:
-    """價錢有變才新增紀錄；冇變只更新最新一筆的 last_seen。
+    """按「日」去重：每日第一筆必記，同日價變才追加，同日價同只更新 last_seen。
 
     回傳 new / seen / updated / unchanged：
-      new       價格與最新一筆不同（或係第一筆），已 append
-      seen      價格冇變，只把 last_seen 推前
+      new       新一日首筆（價錢有冇變都記），或同日價格有變，已 append
+      seen      最新一筆係同一日、價格冇變，只把 last_seen 推前
       updated   同一 record_date 的資料有變，已覆寫該筆
       unchanged 完全冇變，唔使寫檔
     """
+    records.sort(key=lambda record: record["record_date"])
     by_date = {record["record_date"]: index for index, record in enumerate(records)}
     if entry["record_date"] in by_date:
         # 同一個 record_date 抽幾多次都只保留一筆；保留首次抓取時間。
@@ -251,15 +261,17 @@ def merge_record(records: list[dict], entry: dict) -> str:
         return "new"
 
     latest = records[-1]
-    if not prices_differ(latest, entry):
-        # 價錢同上一筆完全一樣：唔加新紀錄，只更新最後確認時間。
-        if entry["record_date"] > last_seen(latest):
-            latest["last_seen"] = entry["record_date"]
-            return "seen"
-        return "unchanged"
-
+    if record_day(latest) == record_day(entry):
+        if not prices_differ(latest, entry):
+            # 同一日價錢同最新一筆完全一樣：唔加新紀錄，只更新最後確認時間。
+            if entry["record_date"] > last_seen(latest):
+                latest["last_seen"] = entry["record_date"]
+                return "seen"
+            return "unchanged"
+        # 同一日但價錢有變：照樣 append。
+    # 最新一筆係前一日或更早：每日第一筆，無論價錢有冇變都 append。
     records.append(entry)
-    records.sort(key=lambda item: item["record_date"])
+    records.sort(key=lambda record: record["record_date"])
     return "new"
 
 
@@ -306,13 +318,13 @@ def main() -> int:
         changed = write_json_atomic(DATA_FILE, records)
         total = len(records)
         if state == "new":
-            log(f"價格有變動，新增一筆紀錄；共 {total} 筆。")
+            log(f"新增一筆紀錄（每日首筆或同日價錢有變動）；共 {total} 筆。")
         elif state == "seen":
-            log(f"價格與上一筆相同，只更新 last_seen；共 {total} 筆。")
+            log(f"同日價錢與最新一筆相同，只更新 last_seen；共 {total} 筆。")
         elif state == "updated":
             log(f"同一 record_date 的資料有更新；共 {total} 筆。")
         else:
-            log(f"價格與上一筆相同，未新增紀錄；共 {total} 筆。")
+            log(f"紀錄完全冇變，未新增；共 {total} 筆。")
         log(f"{'已寫入' if changed else '內容無變更，未改動'} {DATA_FILE}")
         return 0
     except ScrapeError as exc:

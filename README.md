@@ -20,7 +20,7 @@ API 回傳 `{"status":1,"data":{"record_date":"YYYY-MM-DD H:MM:SS","rmb_buyprice
 | `group[3]`（可選） | 投資金（両） | `investment_tael` | `InvestmentTS` 賣出、`InvestmentTB` 買入 |
 | `group[7]`（可選） | 9999金粒（両） | `gold_piece_tael` | `GoldPieceTS` 賣出、`GoldPieceTB` 買入 |
 
-`record_date` 是六福自己的更新時間，即「價格變動時間」。去重以**價格有冇變**為準，不再以 `record_date` 作唯一鍵：每次抓取會比對両、克、投資金、金粒的賣出及買入價，任何一項與最新一筆不同才新增一筆；價格完全一樣就唔會新增，只把最新一筆的 `last_seen` 更新為今次 `record_date`。同一個 `record_date` 重複抓取亦不會重複新增。陣列依 `record_date` 由舊到新排序，每筆另存 `fetched_at`（本程式首次抓到此價格的 UTC 時間）。
+`record_date` 是六福 API 回傳的更新時間。去重以**日**為單位：每日第一次抓取一定新增一筆（即使價錢與昨日完全一樣）；同一日內再抓，只有當両、克、投資金、金粒任一賣出或買入價與最新一筆不同，才會追加一筆，價錢冇變就只更新最新一筆的 `last_seen`。同一個 `record_date` 重複抓取亦不會重複新增。陣列依 `record_date` 由舊到新排序，每筆另存 `fetched_at`（本程式首次抓到此價格的 UTC 時間）。
 
 `data/gold_price.json` 範例：
 
@@ -38,13 +38,16 @@ API 回傳 `{"status":1,"data":{"record_date":"YYYY-MM-DD H:MM:SS","rmb_buyprice
 ]
 ```
 
-## 價錢有變才記錄
+## 記錄規則：每日必記一筆，同日價變才追加
 
-- **新增紀錄的條件**：今次抓到的價格與最新一筆比較，`gold_kei`、`gold_tael`、`investment_tael`、`gold_piece_tael` 任一組的 `sell` 或 `buy` 不同，才 append 一筆新紀錄（`record_date` ＝ 六福的價格變動時間）。
-- **價錢冇變**：不新增紀錄，只更新最新一筆的 `last_seen`（最後一次確認呢個價仍然有效）；同一價格重複抓取幾多次都唔會多一筆。
-- **同一日可以有多筆**：只要日內價格變過幾次就會有幾筆；反過來，幾日冇變價就唔會有新紀錄。記錄數＝價格變動次數，唔係抽查次數。
-- **`last_seen`**：只在價格與上一筆相同、但六福的 `record_date` 有更新時推前；舊資料冇 `last_seen` 時，網頁會退回顯示 `record_date`。
-- 2026-12-10 的四次抓取價格相同，已合併為第一筆，並以 `last_seen: "2026-12-10 20:17:25"` 標示最後確認時間。
+- **每日第一筆一定記**：最新一筆的 `record_date` 日期（`YYYY-MM-DD`）與今次不同，無論價錢有冇變都 append 一筆，確保每日至少有一筆紀錄。
+- **同一日內價錢有變**：與最新一筆比較，`gold_kei`、`gold_tael`、`investment_tael`、`gold_piece_tael` 任一組的 `sell` 或 `buy` 不同，才 append 一筆。
+- **同一日內價錢冇變**：不新增紀錄，只更新最新一筆的 `last_seen`（最後一次確認呢個價仍然有效）；同一日重複抓取幾多次都唔會多一筆。
+- **同一個 `record_date`**：重複抓取不會重複新增，只會就地更新該筆。
+- **同一日可以有多筆**：只要日內價格變過幾次就會有幾筆；價錢冇變的同日重複抓取不會增加紀錄。
+- **`last_seen`**：只在最新一筆係同一日、價格冇變但 `record_date` 有更新時推前；舊資料冇 `last_seen` 時，網頁會退回顯示 `record_date`。
+- 2026-12-10 同日四次抓取價格相同，已合併為第一筆，並以 `last_seen: "2026-12-10 20:17:25"` 標示最後確認時間。
+- 2026-12-11 有兩筆：12:22:49 的 9999 金粒（両）賣出／買入價與 09:33:39 不同（37,167／33,536 → 36,942／33,312），屬同日價錢有變，按規則保留，因此當時資料共 3 筆。
 
 ## 檔案
 
@@ -67,7 +70,7 @@ python3 -m http.server 8000
 # 開啟 http://localhost:8000/
 ```
 
-`scrape.py` 失敗（網絡、API 格式錯誤、寫檔失敗）會以非零 exit code 結束，並在 stderr 印出清楚的 `[ERROR]` 訊息；連續失敗會自動重試 3 次。價錢與上一筆相同時不會新增紀錄、也不會重寫檔案，避免無謂 commit。
+`scrape.py` 失敗（網絡、API 格式錯誤、寫檔失敗）會以非零 exit code 結束，並在 stderr 印出清楚的 `[ERROR]` 訊息；連續失敗會自動重試 3 次。同一日價錢與最新一筆相同時不會新增紀錄、也不會重寫檔案，避免無謂 commit；跨日則一定新增當日第一筆。
 
 `build.py` 只讀同目錄的 `data/gold_price.json`，可以自訂參數：
 
@@ -81,7 +84,7 @@ python3 build.py --data data/gold_price.json --out index.html --recent 30
 
 - **排程**：每小時一次 — `0 * * * *`（UTC，即香港時間每小時整點）。
   原本是每日兩次（`0 2 * * *`、`0 8 * * *` ＝ 10:00 / 16:00 HKT），但 2026-12-10 建立 repo 當日沒有按預期觸發，見下方疑難排解。
-  GitHub Actions 的 `schedule` 屬 best-effort，可能延遲 15–60 分鐘甚至漏跑，改為每小時一次可增加捕捉機會；價錢有變動才新增紀錄，價格冇變只更新 `last_seen`，因此多跑不會產生多餘紀錄或 commit。
+  GitHub Actions 的 `schedule` 屬 best-effort，可能延遲 15–60 分鐘甚至漏跑，改為每小時一次可增加捕捉機會；每日第一筆一定記錄，同一日內價錢冇變只更新 `last_seen`，因此多跑不會產生多餘紀錄或 commit。
 - **手動**：在 Actions 頁面按 *Run workflow*，或：
 
   ```bash
@@ -112,11 +115,11 @@ gh api --method POST repos/<owner>/<repo>/pages -f build_type=workflow
 ## 網頁內容
 
 - 9999/999金（両）與（克）的賣出／買入價
-- 價格變動時間、最後確認時間、累積價格變動次數
+- 紀錄時間、最後確認時間、累積紀錄筆數
 - 投資金（両）、9999金粒（両）（有資料時顯示）
-- 両賣出價 inline SVG 走勢圖（只用價格有變動的紀錄）
-- 最近 30 次價格變動的歷史表（列出變動項目、最後確認時間，可橫向滑動，手機可讀）
-- 頁面列明「價錢有變才記錄」規則
+- 両賣出價 inline SVG 走勢圖（用全部紀錄）
+- 最近 30 筆紀錄的歷史表（列出與上一筆的價格變動、最後確認時間，可橫向滑動，手機可讀）
+- 頁面列明「每日必記一筆、同日價變才追加」規則
 - 純 HTML/CSS/inline SVG，無 CDN、無外部 JavaScript
 
 ## 免責聲明

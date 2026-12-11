@@ -152,7 +152,7 @@ def sparkline(records: list[dict], width: int = 760, height: int = 210) -> str:
 
     return f"""
     <figure class="chart">
-      <svg viewBox="0 0 {width} {height}" role="img" aria-label="9999/999金（両）賣出價走勢，共 {n} 次價格變動" preserveAspectRatio="xMidYMid meet">
+      <svg viewBox="0 0 {width} {height}" role="img" aria-label="9999/999金（両）賣出價走勢，共 {n} 筆紀錄" preserveAspectRatio="xMidYMid meet">
         <defs>
           <linearGradient id="goldFill" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stop-color="#c9992e" stop-opacity="0.34"/>
@@ -171,12 +171,12 @@ def sparkline(records: list[dict], width: int = 760, height: int = 210) -> str:
         <text x="{width - pad_right}" y="{pad_top + plot_h + 22}" class="axis-label" text-anchor="end">{html.escape(last_label)}</text>
         <text x="{width - pad_right}" y="{pad_top - 8}" class="axis-label" text-anchor="end">低 HK$ {fmt_price(low)}</text>
       </svg>
-      <figcaption>9999/999金（両）賣出價走勢（共 {n} 次價格變動）</figcaption>
+      <figcaption>9999/999金（両）賣出價走勢（共 {n} 筆紀錄）</figcaption>
     </figure>"""
 
 
 def history_table(records: list[dict], recent: int) -> str:
-    """最近 N 次價格變動（新到舊）。"""
+    """最近 N 筆紀錄（新到舊）。"""
     selected = records[-recent:]
     start = len(records) - len(selected)
     body = []
@@ -200,11 +200,11 @@ def history_table(records: list[dict], recent: int) -> str:
     return f"""
       <div class="table-wrap">
         <table>
-          <caption>最近 {min(recent, len(records))} 次價格變動（依價格變動時間，新到舊）</caption>
+          <caption>最近 {min(recent, len(records))} 筆紀錄（依紀錄時間，新到舊）</caption>
           <thead>
             <tr>
-              <th scope="col">價格變動時間</th>
-              <th scope="col">變動項目</th>
+              <th scope="col">紀錄時間</th>
+              <th scope="col">較上一筆變動</th>
               <th scope="col">両 賣出</th>
               <th scope="col">両 買入</th>
               <th scope="col">克 賣出</th>
@@ -228,8 +228,8 @@ def render_html(records: list[dict], recent: int) -> str:
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>六福金價｜價格有變才記錄</title>
-<meta name="description" content="六福珠寶 9999/999 金價自動收集：價錢有變才記錄一筆，含両與克的賣出、買入價及走勢。">
+<title>六福金價｜每日記錄</title>
+<meta name="description" content="六福珠寶 9999/999 金價每日自動收集：每日首次抓取必記一筆，同日價錢有變才追加，含両與克的賣出、買入價及走勢。">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%F0%9F%AA%99%3C/text%3E%3C/svg%3E">
 <style>
   :root {{
@@ -320,13 +320,13 @@ def render_html(records: list[dict], recent: int) -> str:
 <body>
 <main class="wrap">
   <header class="hero">
-    <span class="kicker">價格有變才記錄・免責聲明見頁尾</span>
+    <span class="kicker">每日必記一筆・同日價變才追加・免責聲明見頁尾</span>
     <h1><span class="gold">六福</span>金價</h1>
-    <p>9999 / 999 黃金買賣價（両及克），資料取自六福珠寶官網；價錢冇變就唔會重複記錄。</p>
+    <p>9999 / 999 黃金買賣價（両及克），資料取自六福珠寶官網；每日首次抓取一定記一筆，同日價錢有變才再追加。</p>
     <div class="updated">
-      <span>價格變動時間：<strong>{html.escape(changed_at)}</strong></span>
+      <span>最新紀錄：<strong>{html.escape(changed_at)}</strong></span>
       <span>最後確認：<strong>{html.escape(confirmed_at)}</strong></span>
-      <span>累積 <strong>{total}</strong> 次價格變動</span>
+      <span>累積 <strong>{total}</strong> 筆紀錄</span>
     </div>
   </header>
 
@@ -342,9 +342,9 @@ def render_html(records: list[dict], recent: int) -> str:
 
   <section aria-labelledby="rule-title">
     <h2 id="rule-title">記錄規則</h2>
-    <p class="rule">每次抓取都會比對 <b>両、克、投資金、金粒</b> 的賣出及買入價：<b>任何一項與上一筆不同</b>才新增一筆紀錄；
-    價錢完全冇變就唔會新增，只更新最新一筆的「最後確認」時間。所以同一日可以有多筆紀錄，亦可能幾日都冇新紀錄；
-    同一個價格重複抓取亦唔會重複記錄。</p>
+    <p class="rule">每日第一次抓取一定新增一筆紀錄，就算價錢同昨日完全一樣都會記。同一日內再抓，會比對 <b>両、克、投資金、金粒</b> 的賣出及買入價：
+    <b>任何一項與最新一筆不同</b>才追加一筆；<b>價錢完全冇變</b>就唔會新增，只更新最新一筆的「最後確認」時間。
+    同一個紀錄時間重複抓取亦唔會重複記錄。</p>
   </section>
 
   <section aria-labelledby="history-title">
@@ -355,7 +355,7 @@ def render_html(records: list[dict], recent: int) -> str:
   <footer>
     <p>資料來源：<a href="https://www.lukfook.com/tc/page/goldprice" rel="noopener noreferrer">六福珠寶官方金價頁</a>。
     本頁為自動存檔，價格僅供參考，一切以六福珠寶門市及官網公佈為準。</p>
-    <p>只在價格有變動時新增紀錄，價格不變只更新「最後確認」時間。由 GitHub Actions 自動抓取及產生靜態頁面；最新價格變動：{html.escape(changed_at)}。</p>
+    <p>每日首次抓取必記一筆；同日價錢有變才追加，價錢不變只更新「最後確認」時間。由 GitHub Actions 自動抓取及產生靜態頁面；最新紀錄：{html.escape(changed_at)}。</p>
   </footer>
 </main>
 </body>
