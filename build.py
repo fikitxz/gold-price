@@ -12,14 +12,12 @@ import argparse
 import html
 import json
 import sys
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
 DEFAULT_DATA = BASE_DIR / "data" / "gold_price.json"
 DEFAULT_OUT = BASE_DIR / "index.html"
 DEFAULT_RECENT = 30
-HKT = timezone(timedelta(hours=8), "HKT")
 
 
 def fmt_price(value: object) -> str:
@@ -31,22 +29,40 @@ def fmt_price(value: object) -> str:
     return f"{value:,.1f}"
 
 
-def fmt_hkt(iso_text: object) -> str:
-    """把 fetched_at（UTC ISO）轉成香港時間顯示。"""
-    if not isinstance(iso_text, str) or not iso_text:
-        return "—"
-    try:
-        parsed = datetime.fromisoformat(iso_text.replace("Z", "+00:00"))
-    except ValueError:
-        return html.escape(iso_text)
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=timezone.utc)
-    return parsed.astimezone(HKT).strftime("%Y-%m-%d %H:%M")
-
-
 def fmt_date(record_date: str) -> str:
     """record_date -> 2026-12-10 09:46。"""
     return record_date[:16] if len(record_date) >= 16 else record_date
+
+
+def record_last_seen(record: dict) -> str:
+    """最後確認時間；舊資料未有 last_seen 時退回 record_date。"""
+    value = record.get("last_seen")
+    if isinstance(value, str) and value:
+        return value
+    return record["record_date"]
+
+
+PRICE_LABELS = (
+    ("gold_tael", "両"),
+    ("gold_kei", "克"),
+    ("investment_tael", "投資金"),
+    ("gold_piece_tael", "金粒"),
+)
+
+
+def changed_labels(previous: dict | None, record: dict) -> str:
+    """同上一筆比較，列出邊一組價格有變動。"""
+    if previous is None:
+        return "—"
+    labels = []
+    for field, label in PRICE_LABELS:
+        before = previous.get(field) or {}
+        after = record.get(field) or {}
+        for key in ("sell", "buy"):
+            if key in before and key in after and before[key] != after[key]:
+                labels.append(label)
+                break
+    return "、".join(labels) if labels else "—"
 
 
 def price_rows(latest: dict) -> str:
@@ -136,7 +152,7 @@ def sparkline(records: list[dict], width: int = 760, height: int = 210) -> str:
 
     return f"""
     <figure class="chart">
-      <svg viewBox="0 0 {width} {height}" role="img" aria-label="9999/999金（両）賣出價走勢，共 {n} 筆" preserveAspectRatio="xMidYMid meet">
+      <svg viewBox="0 0 {width} {height}" role="img" aria-label="9999/999金（両）賣出價走勢，共 {n} 次價格變動" preserveAspectRatio="xMidYMid meet">
         <defs>
           <linearGradient id="goldFill" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stop-color="#c9992e" stop-opacity="0.34"/>
@@ -155,38 +171,45 @@ def sparkline(records: list[dict], width: int = 760, height: int = 210) -> str:
         <text x="{width - pad_right}" y="{pad_top + plot_h + 22}" class="axis-label" text-anchor="end">{html.escape(last_label)}</text>
         <text x="{width - pad_right}" y="{pad_top - 8}" class="axis-label" text-anchor="end">低 HK$ {fmt_price(low)}</text>
       </svg>
-      <figcaption>9999/999金（両）賣出價走勢（共 {n} 筆紀錄）</figcaption>
+      <figcaption>9999/999金（両）賣出價走勢（共 {n} 次價格變動）</figcaption>
     </figure>"""
 
 
 def history_table(records: list[dict], recent: int) -> str:
-    """最近 N 筆歷史表（新到舊）。"""
-    rows = list(reversed(records[-recent:]))
+    """最近 N 次價格變動（新到舊）。"""
+    selected = records[-recent:]
+    start = len(records) - len(selected)
     body = []
-    for record in rows:
+    for offset, record in enumerate(selected):
         tael = record.get("gold_tael") or {}
         kei = record.get("gold_kei") or {}
+        previous = records[start + offset - 1] if start + offset > 0 else None
         body.append(
             f"""
         <tr>
           <th scope="row">{html.escape(fmt_date(record["record_date"]))}</th>
+          <td class="changed">{html.escape(changed_labels(previous, record))}</td>
           <td>{fmt_price(tael.get("sell"))}</td>
           <td>{fmt_price(tael.get("buy"))}</td>
           <td>{fmt_price(kei.get("sell"))}</td>
           <td>{fmt_price(kei.get("buy"))}</td>
+          <td class="confirmed">{html.escape(fmt_date(record_last_seen(record)))}</td>
         </tr>"""
         )
+    body.reverse()
     return f"""
       <div class="table-wrap">
         <table>
-          <caption>最近 {min(recent, len(records))} 筆紀錄（依六福更新時間，新到舊）</caption>
+          <caption>最近 {min(recent, len(records))} 次價格變動（依價格變動時間，新到舊）</caption>
           <thead>
             <tr>
-              <th scope="col">更新時間</th>
+              <th scope="col">價格變動時間</th>
+              <th scope="col">變動項目</th>
               <th scope="col">両 賣出</th>
               <th scope="col">両 買入</th>
               <th scope="col">克 賣出</th>
               <th scope="col">克 買入</th>
+              <th scope="col">最後確認</th>
             </tr>
           </thead>
           <tbody>{"".join(body)}
@@ -197,16 +220,16 @@ def history_table(records: list[dict], recent: int) -> str:
 
 def render_html(records: list[dict], recent: int) -> str:
     latest = records[-1]
-    updated = fmt_date(latest["record_date"])
-    fetched = fmt_hkt(latest.get("fetched_at"))
+    changed_at = fmt_date(latest["record_date"])
+    confirmed_at = fmt_date(record_last_seen(latest))
     total = len(records)
     return f"""<!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>六福金價｜每日自動更新</title>
-<meta name="description" content="六福珠寶 9999/999 金價每日自動收集：両與克的賣出、買入價，含最近歷史走勢。">
+<title>六福金價｜價格有變才記錄</title>
+<meta name="description" content="六福珠寶 9999/999 金價自動收集：價錢有變才記錄一筆，含両與克的賣出、買入價及走勢。">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%F0%9F%AA%99%3C/text%3E%3C/svg%3E">
 <style>
   :root {{
@@ -260,6 +283,8 @@ def render_html(records: list[dict], recent: int) -> str:
   .mini-card p span {{ color: var(--muted); }}
   section {{ margin-top: 30px; }}
   section > h2 {{ font-size: 20px; margin: 0 0 12px; }}
+  .rule {{ margin: 0; background: var(--gold-soft); border: 1px solid #ecd9a8; border-radius: var(--radius); padding: 14px 18px; color: #5b4a20; font-size: 14px; }}
+  .rule b {{ color: var(--gold-deep); }}
   .chart {{ margin: 0; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px 14px 12px; }}
   .chart svg {{ display: block; width: 100%; height: auto; overflow: visible; }}
   .chart .grid {{ stroke: #eee7d8; stroke-width: 1; stroke-dasharray: 3 4; }}
@@ -268,7 +293,7 @@ def render_html(records: list[dict], recent: int) -> str:
   .chart .axis-label {{ fill: #8a8171; font-size: 11px; font-family: inherit; }}
   .chart figcaption {{ color: var(--muted); font-size: 12.5px; text-align: center; margin-top: 6px; }}
   .table-wrap {{ overflow-x: auto; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }}
-  table {{ width: 100%; border-collapse: collapse; font-size: 14px; min-width: 520px; font-variant-numeric: tabular-nums; }}
+  table {{ width: 100%; border-collapse: collapse; font-size: 14px; min-width: 760px; font-variant-numeric: tabular-nums; }}
   caption {{ text-align: left; color: var(--muted); font-size: 13px; padding: 14px 16px 0; }}
   thead th {{ text-align: right; color: var(--muted); font-weight: 600; font-size: 12.5px; white-space: nowrap; padding: 12px 14px; border-bottom: 1px solid var(--line); }}
   thead th:first-child, tbody th {{ text-align: left; }}
@@ -276,6 +301,8 @@ def render_html(records: list[dict], recent: int) -> str:
   tbody td {{ text-align: right; padding: 11px 14px; border-bottom: 1px solid #f2eee5; }}
   tbody tr:last-child th, tbody tr:last-child td {{ border-bottom: 0; }}
   tbody tr:nth-child(even) {{ background: #fdfcf8; }}
+  td.confirmed {{ color: var(--muted); white-space: nowrap; }}
+  td.changed {{ color: var(--muted); font-size: 12.5px; white-space: nowrap; }}
   .empty {{ color: var(--muted); text-align: center; padding: 28px; }}
   footer {{ margin-top: 34px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12.5px; text-align: center; }}
   footer a {{ color: var(--gold-deep); }}
@@ -293,13 +320,13 @@ def render_html(records: list[dict], recent: int) -> str:
 <body>
 <main class="wrap">
   <header class="hero">
-    <span class="kicker">每日自動更新・免責聲明見頁尾</span>
+    <span class="kicker">價格有變才記錄・免責聲明見頁尾</span>
     <h1><span class="gold">六福</span>金價</h1>
-    <p>9999 / 999 黃金買賣價（両及克），資料取自六福珠寶官網。</p>
+    <p>9999 / 999 黃金買賣價（両及克），資料取自六福珠寶官網；價錢冇變就唔會重複記錄。</p>
     <div class="updated">
-      <span>六福更新時間：<strong>{html.escape(updated)}</strong></span>
-      <span>本頁抓取時間（香港）：<strong>{html.escape(fetched)}</strong></span>
-      <span>累積 <strong>{total}</strong> 筆紀錄</span>
+      <span>價格變動時間：<strong>{html.escape(changed_at)}</strong></span>
+      <span>最後確認：<strong>{html.escape(confirmed_at)}</strong></span>
+      <span>累積 <strong>{total}</strong> 次價格變動</span>
     </div>
   </header>
 
@@ -313,6 +340,13 @@ def render_html(records: list[dict], recent: int) -> str:
     {sparkline(records)}
   </section>
 
+  <section aria-labelledby="rule-title">
+    <h2 id="rule-title">記錄規則</h2>
+    <p class="rule">每次抓取都會比對 <b>両、克、投資金、金粒</b> 的賣出及買入價：<b>任何一項與上一筆不同</b>才新增一筆紀錄；
+    價錢完全冇變就唔會新增，只更新最新一筆的「最後確認」時間。所以同一日可以有多筆紀錄，亦可能幾日都冇新紀錄；
+    同一個價格重複抓取亦唔會重複記錄。</p>
+  </section>
+
   <section aria-labelledby="history-title">
     <h2 id="history-title">歷史紀錄</h2>
     {history_table(records, recent)}
@@ -321,7 +355,7 @@ def render_html(records: list[dict], recent: int) -> str:
   <footer>
     <p>資料來源：<a href="https://www.lukfook.com/tc/page/goldprice" rel="noopener noreferrer">六福珠寶官方金價頁</a>。
     本頁為自動存檔，價格僅供參考，一切以六福珠寶門市及官網公佈為準。</p>
-    <p>由 GitHub Actions 每日自動抓取及產生靜態頁面；最後一筆資料：{html.escape(updated)}。</p>
+    <p>只在價格有變動時新增紀錄，價格不變只更新「最後確認」時間。由 GitHub Actions 自動抓取及產生靜態頁面；最新價格變動：{html.escape(changed_at)}。</p>
   </footer>
 </main>
 </body>

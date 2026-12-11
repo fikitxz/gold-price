@@ -7,17 +7,22 @@
     https://www.lukfook.com/api/goldprice/page
     HTTP header: lang: tc
 
-輸出格式（array，依 record_date 由舊到新排序）：
+輸出格式（array，依 record_date 由舊到新排序，每筆代表一次價格變動）：
     [
       {
-        "record_date": "YYYY-MM-DD HH:MM:SS",   # 六福更新時間（去重鍵）
-        "fetched_at": "YYYY-MM-DDTHH:MM:SS+00:00", # 本程式抓取時間（UTC）
+        "record_date": "YYYY-MM-DD HH:MM:SS",   # 六福更新時間＝價格變動時間
+        "last_seen": "YYYY-MM-DD HH:MM:SS",     # 最後一次確認仍然係呢個價的時間
+        "fetched_at": "YYYY-MM-DDTHH:MM:SS+00:00", # 本程式首次抓到呢個價的時間（UTC）
         "gold_kei":   {"sell": ..., "buy": ...},
         "gold_tael":  {"sell": ..., "buy": ...},
         "investment_tael": {...},   # 可選
         "gold_piece_tael": {...}    # 可選
       }, ...
     ]
+
+去重規則：只有當價格（両／克／投資金／金粒任一賣出或買入）與最新一筆不同，
+才 append 新紀錄；價格完全一樣就不新增，只把最新一筆的 last_seen 更新為
+今次 record_date。同一個 record_date 重複抓取亦不會重複新增。
 
 失敗時以非零 exit code 結束，並在 stderr 印出清楚錯誤。
 """
@@ -134,6 +139,7 @@ def parse_payload(payload: dict) -> dict:
     record_date = normalize_record_date(data.get("record_date"))
     entry: dict = {
         "record_date": record_date,
+        "last_seen": record_date,
         "fetched_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
         "gold_kei": pick_price(
             group, GROUP_GOLD_KEI, ("GoldS", "GoldB"), "9999/999金（克）"
@@ -179,22 +185,82 @@ def drop_trade_prices(records: list[dict]) -> None:
                 row.pop("trade", None)
 
 
+def price_pairs(record: dict) -> dict[str, tuple]:
+    """取出四組價格的 (sell, buy)；缺欄位或不是數字者略過。"""
+    pairs: dict[str, tuple] = {}
+    for field in PRICE_FIELDS:
+        row = record.get(field)
+        if not isinstance(row, dict):
+            continue
+        sell, buy = row.get("sell"), row.get("buy")
+        if (
+            isinstance(sell, (int, float))
+            and not isinstance(sell, bool)
+            and isinstance(buy, (int, float))
+            and not isinstance(buy, bool)
+        ):
+            pairs[field] = (sell, buy)
+    return pairs
+
+
+def prices_differ(older: dict, newer: dict) -> bool:
+    """兩筆紀錄有任何一組重疊價格的賣出或買入不同，即算價格有變動。"""
+    older_pairs = price_pairs(older)
+    newer_pairs = price_pairs(newer)
+    for field in older_pairs.keys() & newer_pairs.keys():
+        if older_pairs[field] != newer_pairs[field]:
+            return True
+    return False
+
+
+def last_seen(record: dict) -> str:
+    """最後確認時間；舊資料未有 last_seen 時退回 record_date。"""
+    value = record.get("last_seen")
+    if isinstance(value, str) and value:
+        try:
+            return normalize_record_date(value)
+        except ScrapeError:
+            pass
+    return record["record_date"]
+
+
 def merge_record(records: list[dict], entry: dict) -> str:
-    """以 record_date 去重；回傳 new / updated / unchanged。"""
-    by_date = {record["record_date"]: record for record in records}
-    existing = by_date.get(entry["record_date"])
-    if existing is None:
-        by_date[entry["record_date"]] = entry
-        records[:] = sorted(by_date.values(), key=lambda item: item["record_date"])
+    """價錢有變才新增紀錄；冇變只更新最新一筆的 last_seen。
+
+    回傳 new / seen / updated / unchanged：
+      new       價格與最新一筆不同（或係第一筆），已 append
+      seen      價格冇變，只把 last_seen 推前
+      updated   同一 record_date 的資料有變，已覆寫該筆
+      unchanged 完全冇變，唔使寫檔
+    """
+    by_date = {record["record_date"]: index for index, record in enumerate(records)}
+    if entry["record_date"] in by_date:
+        # 同一個 record_date 抽幾多次都只保留一筆；保留首次抓取時間。
+        index = by_date[entry["record_date"]]
+        existing = records[index]
+        merged = dict(entry)
+        merged["fetched_at"] = existing.get("fetched_at") or entry["fetched_at"]
+        merged["last_seen"] = max(last_seen(existing), entry["record_date"])
+        if merged == existing:
+            return "unchanged"
+        records[index] = merged
+        return "updated"
+
+    if not records:
+        records.append(entry)
         return "new"
-    # 同一筆六福更新時間只保留一筆；保留首次抓取時間，避免多餘 commit。
-    merged = dict(entry)
-    merged["fetched_at"] = existing.get("fetched_at") or entry["fetched_at"]
-    if merged == existing:
+
+    latest = records[-1]
+    if not prices_differ(latest, entry):
+        # 價錢同上一筆完全一樣：唔加新紀錄，只更新最後確認時間。
+        if entry["record_date"] > last_seen(latest):
+            latest["last_seen"] = entry["record_date"]
+            return "seen"
         return "unchanged"
-    by_date[entry["record_date"]] = merged
-    records[:] = sorted(by_date.values(), key=lambda item: item["record_date"])
-    return "updated"
+
+    records.append(entry)
+    records.sort(key=lambda item: item["record_date"])
+    return "new"
 
 
 def write_json_atomic(path: Path, records: list[dict]) -> bool:
@@ -240,11 +306,13 @@ def main() -> int:
         changed = write_json_atomic(DATA_FILE, records)
         total = len(records)
         if state == "new":
-            log(f"新增一筆紀錄；共 {total} 筆。")
+            log(f"價格有變動，新增一筆紀錄；共 {total} 筆。")
+        elif state == "seen":
+            log(f"價格與上一筆相同，只更新 last_seen；共 {total} 筆。")
         elif state == "updated":
-            log(f"更新同一 record_date 的紀錄；共 {total} 筆。")
+            log(f"同一 record_date 的資料有更新；共 {total} 筆。")
         else:
-            log(f"已存在相同 record_date，不重複新增；共 {total} 筆。")
+            log(f"價格與上一筆相同，未新增紀錄；共 {total} 筆。")
         log(f"{'已寫入' if changed else '內容無變更，未改動'} {DATA_FILE}")
         return 0
     except ScrapeError as exc:
