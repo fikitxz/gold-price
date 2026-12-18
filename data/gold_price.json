@@ -333,5 +333,26 @@
       "sell": 37242,
       "buy": 33574
     }
+  },
+  {
+    "record_date": "2026-12-18 20:58:10",
+    "last_seen": "2026-12-18 20:58:10",
+    "fetched_at": "2026-12-18T13:37:31+00:00",
+    "gold_kei": {
+      "sell": 1121.8,
+      "buy": 892.1
+    },
+    "gold_tael": {
+      "sell": 41988,
+      "buy": 33390
+    },
+    "investment_tael": {
+      "sell": 39926,
+      "buy": 33375
+    },
+    "gold_piece_tael": {
+      "sell": 37017,
+      "buy": 33387
+    }
   }
 ]
